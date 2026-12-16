@@ -8,7 +8,10 @@ from fnmatch import fnmatch
 from numpy import get_include as numpy_includes
 from setuptools import Extension, setup
 
-FREE_THREADED_PYTHON = sysconfig.get_config_var("Py_GIL_DISABLED") == 1
+BEFORE_PYTHON_315 = sys.version_info < (3, 15, 0, "final", 0)
+WITH_LIMITED_API = sys.version_info >= (3, 11, 0, "final", 0) and not (
+    BEFORE_PYTHON_315 and bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
+)
 
 
 def c_sources(parent):
@@ -40,9 +43,14 @@ cfg = {
     "define_macros": [],
     "extra_compile_args": [],
 }
-if not FREE_THREADED_PYTHON:
+if WITH_LIMITED_API:
     cfg["define_macros"].append(
-        ("Py_LIMITED_API", 0x030B0000)  # PY_VERSION_HEX for 3.11
+        (
+            "Py_LIMITED_API",
+            0x030B0000  # PY_VERSION_HEX for 3.11
+            if BEFORE_PYTHON_315
+            else 0x030F0000,  # PY_VERSION_HEX for 3.15
+        )
     )
     cfg["py_limited_api"] = True
 
@@ -97,8 +105,10 @@ ext_modules = [
 ]
 
 SETUPTOOLS_OPTIONS = {}
-if not FREE_THREADED_PYTHON:
-    SETUPTOOLS_OPTIONS["bdist_wheel"] = {"py_limited_api": "cp311"}  # Python 3.11
+if WITH_LIMITED_API:
+    SETUPTOOLS_OPTIONS["bdist_wheel"] = {
+        "py_limited_api": "cp311" if BEFORE_PYTHON_315 else "cp315"
+    }
 
 setup(
     ext_modules=ext_modules,
